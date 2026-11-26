@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MSP Nuoto Live - Risultati in Diretta</title>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    body { background: #f1f5f9; color: #1e293b; padding-bottom: 45px; }
+    header { background: linear-gradient(135deg, #0f172a 0%, #0369a1 100%); color: #fff; padding: 18px 14px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
+    header h1 { font-size: 1.25rem; margin-bottom: 4px; }
+    header p { font-size: 0.85rem; opacity: 0.9; }
+    .live-pill { display: inline-block; margin-top: 8px; padding: 3px 10px; border-radius: 12px; font-size: 0.76rem; font-weight: 700; background: #dcfce7; color: #15803d; }
+    .tabs { display: flex; background: #fff; border-bottom: 2px solid #cbd5e1; position: sticky; top: 0; z-index: 50; }
+    .tab-btn { flex: 1; padding: 13px 8px; border: none; background: transparent; font-weight: 700; font-size: 0.88rem; color: #64748b; border-bottom: 3px solid transparent; cursor: pointer; }
+    .tab-btn.active { color: #0284c7; border-bottom-color: #0284c7; background: #f0f9ff; }
+    .wrap { max-width: 920px; margin: 16px auto; padding: 0 12px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .search-wrap { position: relative; margin-bottom: 14px; }
+    .search-box { width: 100%; padding: 12px 38px 12px 14px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 0.96rem; background: #fff; }
+    .clear-btn { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: none; background: #e2e8f0; color: #475569; width: 22px; height: 22px; border-radius: 50%; font-size: 0.78rem; cursor: pointer; display: none; }
+    .card { background: #fff; border-radius: 8px; margin-bottom: 14px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08); border: 1px solid #e2e8f0; }
+    .card-head { background: #0284c7; color: #fff; padding: 10px 14px; font-weight: 700; font-size: 0.94rem; }
+    .card-head.dark { background: #0f172a; }
+    .sub-head { background: #f1f5f9; padding: 6px 14px; font-weight: 700; font-size: 0.82rem; border-top: 1px solid #cbd5e1; color: #334155; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #0f172a; font-weight: 700; }
+    .badge { padding: 2px 7px; border-radius: 10px; font-size: 0.75rem; font-weight: 700; display: inline-block; }
+    .badge-blue { background: #e0f2fe; color: #0369a1; }
+    .badge-red { background: #fee2e2; color: #b91c1c; }
+    .badge-amber { background: #fef3c7; color: #b45309; }
+    .empty-msg { text-align: center; color: #64748b; padding: 24px 12px; font-size: 0.92rem; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1 id="evTitle">🏊 MSP Nuoto Manager — Live</h1>
+    <p id="evMeta">Caricamento dati manifestazione in corso...</p>
+    <div id="liveBadge" class="live-pill">⏳ Connessione diretta al cronometraggio...</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" onclick="switchPublicTab('sec-risultati', this)">🔴 Risultati & Classifica</button>
+    <button class="tab-btn" onclick="switchPublicTab('sec-startlist', this)">📋 Start List & Batterie</button>
+  </nav>
+
+  <div class="wrap">
+    <div class="search-wrap">
+      <input type="text" id="searchInput" class="search-box" placeholder="🔍 Cerca cognome atleta, società o gara..." oninput="applySearchFilter()">
+      <button type="button" id="clearSearchBtn" class="clear-btn" onclick="clearSearch()" aria-label="Cancella ricerca">✕</button>
+    </div>
+
+    <div id="sec-risultati" class="section active">
+      <div class="card">
+        <div class="card-head dark">🏆 Classifica Generale Società</div>
+        <table>
+          <thead><tr><th>Pos</th><th>Società</th><th>Ind.</th><th>Staff.</th><th>Totale</th></tr></thead>
+          <tbody id="teamBody"><tr><td colspan="5" class="empty-msg">In attesa dei primi risultati...</td></tr></tbody>
+        </table>
+      </div>
+      <div id="relaysContainer"></div>
+      <div id="resultsContainer"></div>
+    </div>
+
+    <div id="sec-startlist" class="section">
+      <div id="startListContainer"><p class="empty-msg">Caricamento batterie...</p></div>
+    </div>
+  </div>
+
+  <script>
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function switchPublicTab(id, btn) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(id).classList.add('active');
+      btn.classList.add('active');
+    }
+
+    function applySearchFilter() {
+      const input = document.getElementById('searchInput');
+      const clearBtn = document.getElementById('clearSearchBtn');
+      const q = (input.value || '').toLowerCase().trim();
+      clearBtn.style.display = q ? 'block' : 'none';
+      document.querySelectorAll('.searchable').forEach(el => {
+        el.style.display = (!q || el.dataset.search.includes(q)) ? '' : 'none';
+      });
+    }
+
+    function clearSearch() {
+      const input = document.getElementById('searchInput');
+      input.value = '';
+      applySearchFilter();
+      input.focus();
+    }
+
+    function formatRaceName(code) {
+      const clean = String(code || '').trim().replace(/\s+/g, '_');
+      if (!clean) return '';
+      const parts = clean.split('_');
+      const dist = parts.at(0) || '';
+      const sexRaw = (parts.at(-1) || '').toUpperCase();
+      const sex = sexRaw === 'F' ? 'Femmine' : (sexRaw === 'M' ? 'Maschi' : sexRaw);
+      const styleCode = parts.slice(1, -1).join('_').toLowerCase();
+      const map = {
+        'sl': 'Stile Libero', 'do': 'Dorso', 'ra': 'Rana',
+        'fa': 'Farfalla', 'de': 'Farfalla', 'mx': 'Misti',
+        'mi': 'Misti', 'ga_do': 'Gambata Dorso', 'ga_sl': 'Gambata Stile Libero'
+      };
+      return `${dist} ${map[styleCode] || styleCode.toUpperCase()} ${sex}`.trim();
+    }
+
+    function computeGroupPoints(validItems, multiplier = 1) {
+      validItems.sort((a, b) => a.timeSec - b.timeSec);
+      const n = validItems.length;
+      if (n === 0) return [];
+      const fullScale = [12, 10, 8, 6, 4, 2];
+      const activeScale = n >= 6 ? fullScale : fullScale.slice(6 - n);
+      let currentRank = 0;
+      return validItems.map((item, idx) => {
+        if (idx > 0 && item.timeSec > validItems[idx - 1].timeSec) currentRank = idx;
+        const basePts = currentRank < activeScale.length ? activeScale[currentRank] : 0;
+        return { ...item, rank: currentRank + 1, points: basePts * multiplier };
+      });
+    }
+
+    function renderLiveDashboard(data) {
+      const events = Array.isArray(data.events) ? data.events : [];
+      const ev = events.find(e => e.id === data.activeEventId) || events.at(0);
+
+      if (!ev) {
+        document.getElementById('evTitle').textContent = '🏊 MSP Nuoto Manager';
+        document.getElementById('evMeta').textContent = 'Nessuna manifestazione attiva al momento.';
+        return;
+      }
+
+      const nowStr = new Date().toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      document.getElementById('evTitle').textContent = `🏊 ${ev.name || ''}`;
+      document.getElementById('evMeta').textContent = `${ev.pool || ''} — ${ev.date || ''} (Vasca ${ev.lanes || '-'} corsie)`;
+      document.getElementById('liveBadge').textContent = `🟢 LIVE IN DIRETTA · Aggiornato alle ${nowStr}`;
+
+      const regs = Array.isArray(ev.registrations) ? ev.registrations : [];
+      const relays = Array.isArray(ev.relays) ? ev.relays : [];
+
+      const rawGroups = {};
+      regs.forEach(r => {
+        const key = `${r.race || ''}|||${r.category || ''}`;
+        if (!rawGroups[key]) rawGroups[key] = [];
+        rawGroups[key].push(r);
+      });
+
+      const teamMap = {};
+      const ensureTeam = (rawClub) => {
+        const displayClub = String(rawClub || 'Senza Società').trim() || 'Senza Società';
+        const normKey = displayClub.toUpperCase();
+        if (!teamMap[normKey]) {
+          teamMap[normKey] = { club: displayClub, ind: 0, rel: 0, tot: 0 };
+        }
+        return normKey;
+      };
+
+      let resultsHtml = '';
+      Object.entries(rawGroups).forEach(([key, list]) => {
+        const [race, cat] = key.split('|||');
+        const finishers = list
+          .filter(r => r.status === 'OK' && typeof r.finalTimeSec === 'number' && r.finalTimeSec > 0)
+          .map(r => ({ ...r, timeSec: r.finalTimeSec }));
+        const nonFinishers = list
+          .filter(r => r.status !== 'OK' || typeof r.finalTimeSec !== 'number' || r.finalTimeSec <= 0);
+        const scored = computeGroupPoints(finishers, 1);
+
+        scored.forEach(s => {
+          const teamKey = ensureTeam(s.club);
+          teamMap[teamKey].ind += s.points;
+          teamMap[teamKey].tot += s.points;
+        });
+
+        const merged = [...scored, ...nonFinishers.map(nf => ({ ...nf, rank: '-', points: 0 }))];
+        const raceLabel = formatRaceName(race);
+        const searchStr = escapeHtml(`${raceLabel} ${cat} ${merged.map(x => `${x.surname || ''} ${x.name || ''} ${x.club || ''}`).join(' ')}`.toLowerCase());
+
+        resultsHtml += `<div class="card searchable" data-search="${searchStr}">
+          <div class="card-head dark">🥇 ${escapeHtml(raceLabel)} — ${escapeHtml(cat)}</div>
+          <table><thead><tr><th>Pos</th><th>Atleta</th><th>Società</th><th>Tempo</th><th>Pt</th></tr></thead><tbody>
+          ${merged.map(r => {
+            const tStr = r.status === 'OK'
+              ? (r.finalTimeStr ? escapeHtml(r.finalTimeStr) : '<span style="color:#94a3b8;">In gara</span>')
+              : `<span class="badge badge-red">${escapeHtml(r.status)}</span>`;
+            return `<tr>
+              <td><strong>${escapeHtml(r.rank)}</strong></td>
+              <td>${escapeHtml(r.surname)} ${escapeHtml(r.name)}</td>
+              <td>${escapeHtml(r.club)}</td>
+              <td><strong>${tStr}</strong></td>
+              <td>${r.points > 0 ? `<span class="badge badge-amber">${escapeHtml(r.points)}</span>` : '-'}</td>
+            </tr>`;
+          }).join('')}
+          </tbody></table></div>`;
+      });
+
+      const relayRaw = {};
+      relays.forEach(rel => {
+        const typeKey = rel.type || 'Staffetta';
+        if (!relayRaw[typeKey]) relayRaw[typeKey] = [];
+        relayRaw[typeKey].push(rel);
+      });
+
+      let relaysHtml = '';
+      Object.entries(relayRaw).forEach(([type, list]) => {
+        const fin = list.filter(r => typeof r.timeSec === 'number' && r.timeSec > 0);
+        const pend = list.filter(r => typeof r.timeSec !== 'number' || r.timeSec <= 0);
+        const scoredRel = computeGroupPoints(fin, 2);
+        scoredRel.forEach(s => {
+          const teamKey = ensureTeam(s.club);
+          teamMap[teamKey].rel += s.points;
+          teamMap[teamKey].tot += s.points;
+        });
+        const allRel = [...scoredRel, ...pend.map(p => ({ ...p, rank: '-', points: 0 }))];
+        const searchStr = escapeHtml(`staffetta ${type} ${allRel.map(x => x.club || '').join(' ')}`.toLowerCase());
+
+        relaysHtml += `<div class="card searchable" data-search="${searchStr}">
+          <div class="card-head">🏊‍♂️ Staffetta ${escapeHtml(type)} (Punti x2)</div>
+          <table><thead><tr><th>Pos</th><th>Società</th><th>Tempo</th><th>Pt</th></tr></thead><tbody>
+          ${allRel.map(r => `<tr>
+            <td><strong>${escapeHtml(r.rank)}</strong></td>
+            <td><strong>${escapeHtml(r.club)}</strong></td>
+            <td><strong>${r.timeStr ? escapeHtml(r.timeStr) : 'In attesa'}</strong></td>
+            <td>${r.points > 0 ? `<span class="badge badge-blue">${escapeHtml(r.points)}</span>` : '-'}</td>
+          </tr>`).join('')}
+          </tbody></table></div>`;
+      });
+
+      const standings = Object.values(teamMap).sort((a, b) => b.tot - a.tot);
+      document.getElementById('teamBody').innerHTML = standings.length
+        ? standings.map((t, i) => `<tr>
+            <td><strong>${i + 1}°</strong></td>
+            <td><strong>${escapeHtml(t.club)}</strong></td>
+            <td>${t.ind}</td>
+            <td>${t.rel}</td>
+            <td><span class="badge badge-blue">${t.tot} pt</span></td>
+          </tr>`).join('')
+        : '<tr><td colspan="5" class="empty-msg">In attesa dei primi arrivi...</td></tr>';
+
+      document.getElementById('relaysContainer').innerHTML = relaysHtml;
+      document.getElementById('resultsContainer').innerHTML = resultsHtml || '<p class="empty-msg">Nessuna gara caricata.</p>';
+
+      const heatGroups = {};
+      regs.forEach(r => {
+        const key = `${formatRaceName(r.race)} — ${r.category || ''}`;
+        if (!heatGroups[key]) heatGroups[key] = {};
+        const h = r.heatNum || 1;
+        if (!heatGroups[key][h]) heatGroups[key][h] = [];
+        heatGroups[key][h].push(r);
+      });
+
+      let startHtml = '';
+      Object.entries(heatGroups).forEach(([title, heatsObj]) => {
+        const allSwimmers = Object.values(heatsObj).flat();
+        const searchStr = escapeHtml(`${title} ${allSwimmers.map(x => `${x.surname || ''} ${x.name || ''} ${x.club || ''}`).join(' ')}`.toLowerCase());
+        startHtml += `<div class="card searchable" data-search="${searchStr}">
+          <div class="card-head">📋 ${escapeHtml(title)}</div>`;
+        Object.keys(heatsObj).sort((a, b) => Number(a) - Number(b)).forEach(hNum => {
+          const rows = heatsObj[hNum].sort((a, b) => (a.laneNum || 99) - (b.laneNum || 99));
+          startHtml += `<div class="sub-head">Batteria ${escapeHtml(hNum)}</div>
+            <table><thead><tr><th>Corsia</th><th>Atleta</th><th>Anno</th><th>Società</th><th>Iscr.</th></tr></thead><tbody>
+            ${rows.map(r => `<tr>
+              <td><strong>${escapeHtml(r.laneNum || '-')}</strong></td>
+              <td>${escapeHtml(r.surname)} ${escapeHtml(r.name)}</td>
+              <td>${escapeHtml(r.year || '-')}</td>
+              <td>${escapeHtml(r.club)}</td>
+              <td>${escapeHtml(r.entryTimeStr || '-')}</td>
+            </tr>`).join('')}
+            </tbody></table>`;
+        });
+        startHtml += `</div>`;
+      });
+      document.getElementById('startListContainer').innerHTML = startHtml || '<p class="empty-msg">Start list non ancora pubblicata.</p>';
+
+      applySearchFilter();
+    }
+
+    function startLiveListener() {
+      if (typeof firebase === 'undefined') {
+        document.getElementById('liveBadge').textContent = '⚠️ Errore di caricamento libreria Firebase.';
+        return;
+      }
+      const firebaseConfig = {
+        apiKey: "AIzaSyDlvC_JYpkkWEHNkg2Fuzv3wyy5aR9vMgg",
+        authDomain: "firebaseapp.com",
+        projectId: "swimperformancehub",
+        storageBucket: "swimperformancehub.firebasestorage.app",
+        messagingSenderId: "530241483941",
+        appId: "1:530241483941:web:0115c0e42c7705a81ec94c"
+      };
+      if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+      const db = firebase.firestore();
+      db.settings({ experimentalForceLongPolling: true });
+
+      db.collection('msp_nuoto_manager').doc('config_e_gare').onSnapshot(
+        doc => {
+          if (doc.exists && doc.data()) {
+            renderLiveDashboard(doc.data());
+          }
+        },
+        err => {
+          console.error(err);
+          document.getElementById('liveBadge').textContent = '⚠️ Riconnessione in corso...';
+        }
+      );
+    }
+
+    window.addEventListener('DOMContentLoaded', startLiveListener);
+  </script>
+</body>
+</html>
