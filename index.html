@@ -705,7 +705,8 @@ if (evTitle.toLowerCase().includes('10 trofeo tivoli')) {
 }
 
         const evDate = String(item.date || '').trim();
-        const evKey = 'hist_' + evTitle + '_' + evDate;
+        const evKey = 'hist_' + evTitle.toLowerCase();
+
 
         if (!evMap.has(evKey)) {
           evMap.set(evKey, {
