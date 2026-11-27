@@ -764,13 +764,14 @@
           const mergedMap = new Map();
           liveEvents.forEach(ev => { if (ev && ev.id) mergedMap.set(ev.id, ev); });
           cachedHistory.forEach(ev => { if (ev && ev.id && !mergedMap.has(ev.id)) mergedMap.set(ev.id, ev); });
-
           const allEvents = Array.from(mergedMap.values());
-          const activeId = (mainData.activeEventId && mergedMap.has(mainData.activeEventId))
+          const trueLiveId = (mainData.activeEventId && liveEvents.some(e => e.id === mainData.activeEventId))
             ? mainData.activeEventId
-            : (liveEvents.at(0)?.id || allEvents.at(0)?.id || null);
+            : (liveEvents.at(0)?.id || '__none__');
 
-          renderLiveDashboard({ ...mainData, activeEventId: activeId, events: allEvents });
+          renderLiveDashboard({ ...mainData, activeEventId: trueLiveId, events: allEvents });
+
+    
         },
         err => {
           console.error(err);
