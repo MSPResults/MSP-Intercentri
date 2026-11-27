@@ -434,10 +434,30 @@
       });
     }
 
-        function renderRecordsTab(data) {
-      const recordsObj = (data && typeof data.records === 'object' && data.records) ? data.records : {};
-      const list = Object.values(recordsObj).sort((a, b) =>
-        `${a.race || ''} ${a.category || ''}`.localeCompare(`${b.race || ''} ${b.category || ''}`)
+           function renderRecordsTab(events) {
+      const recMap = {};
+      events.forEach(ev => {
+        (Array.isArray(ev.registrations) ? ev.registrations : []).forEach(r => {
+          if (r.status === 'OK' && typeof r.finalTimeSec === 'number' && r.finalTimeSec > 0 && r.race) {
+            const key = r.race + '|||' + (r.category || 'Assoluti');
+            if (!recMap[key] || r.finalTimeSec < recMap[key].timeSec) {
+              recMap[key] = {
+                race: r.race,
+                category: r.category || 'Assoluti',
+                swimmer: ((r.surname || '') + ' ' + (r.name || '')).trim(),
+                club: r.club || '-',
+                timeSec: r.finalTimeSec,
+                timeStr: r.finalTimeStr || r.finalTimeSec.toFixed(1),
+                eventName: ev.name || '',
+                eventDate: ev.date || ''
+              };
+            }
+          }
+        });
+      });
+
+      const list = Object.values(recMap).sort((a, b) =>
+        (a.race + ' ' + a.category).localeCompare(b.race + ' ' + b.category)
       );
 
       const tbody = document.getElementById('recordsBody');
@@ -447,22 +467,17 @@
       }
 
       tbody.innerHTML = list.map(rec => {
-        const raceLabel = formatRaceName(rec.race || rec.specialty || '');
-        const cat = rec.category || '-';
-        const swimmer = rec.swimmer || `${rec.surname || ''} ${rec.name || ''}`.trim() || '-';
-        const club = rec.club || '-';
-        const timeStr = rec.timeStr || (typeof rec.timeSec === 'number' ? rec.timeSec.toFixed(1) : '-');
-        const evInfo = rec.event || rec.eventName || '';
-        const searchStr = escapeHtml(`${raceLabel} ${cat} ${swimmer} ${club} ${evInfo}`.toLowerCase());
-        const clubsToken = escapeHtml('|' + String(club).trim().toLowerCase() + '|');
-        return `<tr class="searchable" data-search="${searchStr}" data-clubs="${clubsToken}">
-          <td><strong>${escapeHtml(raceLabel)}</strong><span class="meta-sub">${escapeHtml(cat)}</span></td>
-          <td><strong>${escapeHtml(swimmer)}</strong>${evInfo ? `<span class="meta-sub">${escapeHtml(evInfo)}</span>` : ''}</td>
-          <td><span class="club-tag">${escapeHtml(club)}</span></td>
-          <td><span class="record-pill">${escapeHtml(timeStr)}</span></td>
-        </tr>`;
+        const raceLabel = formatRaceName(rec.race);
+        const searchStr = escapeHtml((raceLabel + ' ' + rec.category + ' ' + rec.swimmer + ' ' + rec.club + ' ' + rec.eventName).toLowerCase());
+        const clubsToken = escapeHtml('|' + String(rec.club || '').trim().toLowerCase() + '|');
+        return '<tr class="searchable" data-search="' + searchStr + '" data-clubs="' + clubsToken + '">' +
+          '<td><strong>' + escapeHtml(raceLabel) + '</strong><span class="meta-sub">' + escapeHtml(rec.category) + '</span></td>' +
+          '<td><strong>' + escapeHtml(rec.swimmer) + '</strong><span class="meta-sub">' + escapeHtml(rec.eventName) + (rec.eventDate ? ' (' + escapeHtml(rec.eventDate) + ')' : '') + '</span></td>' +
+          '<td><span class="club-tag">' + escapeHtml(rec.club) + '</span></td>' +
+          '<td><span class="record-pill">' + escapeHtml(rec.timeStr) + '</span></td></tr>';
       }).join('');
     }
+
 
     function renderLiveDashboard(data) {
       latestPayload = data;
@@ -699,6 +714,20 @@
       return allHistory;
     }
 
+        async function loadAllHistoryEvents(db, chunkCount) {
+      const allHistory = [];
+      const count = Number(chunkCount) || 0;
+      for (let i = 0; i < count; i++) {
+        try {
+          const snap = await db.collection('msp_nuoto_manager').doc('history_' + i).get();
+          if (snap.exists && Array.isArray(snap.data()?.items)) {
+            allHistory.push(...snap.data().items);
+          }
+        } catch (e) {}
+      }
+      return allHistory;
+    }
+
     function startLiveListener() {
       if (typeof firebase === 'undefined') {
         document.getElementById('liveText').textContent = 'Errore di caricamento libreria Firebase.';
@@ -745,5 +774,6 @@
   </script>
 </body>
 </html>
+
 
 
