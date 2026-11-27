@@ -684,48 +684,51 @@
       applySearchFilter();
     }
 
-        async function loadAllHistoryEvents(db, chunkCount) {
-      const allHistory = [];
+           async function loadAllHistoryEvents(db, chunkCount) {
+      const rawItems = [];
       const count = Number(chunkCount) || 0;
       for (let i = 0; i < count; i++) {
         try {
-          const snap = await db.collection('msp_nuoto_manager').doc(`history_${i}`).get();
+          const snap = await db.collection('msp_nuoto_manager').doc('history_' + i).get();
           if (snap.exists && Array.isArray(snap.data()?.items)) {
-            allHistory.push(...snap.data().items);
+            rawItems.push(...snap.data().items);
           }
-        } catch (e) {
-          console.warn('Errore caricamento history_' + i, e);
+        } catch (e) { console.warn('Errore history_' + i, e); }
+      }
+
+      const evMap = new Map();
+      rawItems.forEach((item, idx) => {
+        if (!item || !item.race) return;
+        const evTitle = String(item.eventName || 'Manifestazione Storica').replace(/_/g, ' ').trim();
+        const evDate = String(item.date || '').trim();
+        const evKey = 'hist_' + evTitle + '_' + evDate;
+
+        if (!evMap.has(evKey)) {
+          evMap.set(evKey, {
+            id: evKey,
+            name: evTitle,
+            date: evDate,
+            pool: 'Archivio Storico MSP',
+            lanes: '-',
+            registrations: [],
+            relays: []
+          });
         }
-      }
-      return allHistory;
-    }
+        evMap.get(evKey).registrations.push({
+          id: 'h_' + idx,
+          surname: item.surname || '',
+          name: item.name || '',
+          year: item.year || '',
+          club: item.club || '',
+          race: item.race || '',
+          category: item.category || 'Assoluti',
+          status: 'OK',
+          finalTimeSec: Number(item.timeSec) || 0,
+          finalTimeStr: item.timeStr || ''
+        });
+      });
 
-        async function loadAllHistoryEvents(db, chunkCount) {
-      const allHistory = [];
-      const count = Number(chunkCount) || 0;
-      for (let i = 0; i < count; i++) {
-        try {
-          const snap = await db.collection('msp_nuoto_manager').doc('history_' + i).get();
-          if (snap.exists && Array.isArray(snap.data()?.items)) {
-            allHistory.push(...snap.data().items);
-          }
-        } catch (e) {}
-      }
-      return allHistory;
-    }
-
-        async function loadAllHistoryEvents(db, chunkCount) {
-      const allHistory = [];
-      const count = Number(chunkCount) || 0;
-      for (let i = 0; i < count; i++) {
-        try {
-          const snap = await db.collection('msp_nuoto_manager').doc('history_' + i).get();
-          if (snap.exists && Array.isArray(snap.data()?.items)) {
-            allHistory.push(...snap.data().items);
-          }
-        } catch (e) {}
-      }
-      return allHistory;
+      return Array.from(evMap.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
     }
 
     function startLiveListener() {
@@ -761,7 +764,13 @@
           const mergedMap = new Map();
           liveEvents.forEach(ev => { if (ev && ev.id) mergedMap.set(ev.id, ev); });
           cachedHistory.forEach(ev => { if (ev && ev.id && !mergedMap.has(ev.id)) mergedMap.set(ev.id, ev); });
-          renderLiveDashboard({ ...mainData, events: Array.from(mergedMap.values()) });
+
+          const allEvents = Array.from(mergedMap.values());
+          const activeId = (mainData.activeEventId && mergedMap.has(mainData.activeEventId))
+            ? mainData.activeEventId
+            : (liveEvents.at(0)?.id || allEvents.at(0)?.id || null);
+
+          renderLiveDashboard({ ...mainData, activeEventId: activeId, events: allEvents });
         },
         err => {
           console.error(err);
@@ -774,6 +783,7 @@
   </script>
 </body>
 </html>
+
 
 
 
