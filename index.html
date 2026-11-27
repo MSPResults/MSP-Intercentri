@@ -273,7 +273,7 @@
 
   <header>
     <div class="logo-wrap" id="logoWrap">
-      <img src="logo.png" alt="MSP Roma" class="logo-img" onerror="document.getElementById('logoWrap').style.display='none'">
+      <img src="logo.jpg" alt="MSP Roma" class="logo-img" onerror="document.getElementById('logoWrap').style.display='none'">
     </div>
     <div class="brand-tag">MSP Roma · Settore Nuoto</div>
     <div class="event-picker-wrap">
@@ -424,7 +424,7 @@
       validItems.sort((a, b) => a.timeSec - b.timeSec);
       const n = validItems.length;
       if (n === 0) return [];
-      const fullScale =;
+      const fullScale = new Array(12, 10, 8, 6, 4, 2);
       const activeScale = n >= 6 ? fullScale : fullScale.slice(6 - n);
       let currentRank = 0;
       return validItems.map((item, idx) => {
