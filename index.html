@@ -685,6 +685,20 @@
       return allHistory;
     }
 
+        async function loadAllHistoryEvents(db, chunkCount) {
+      const allHistory = [];
+      const count = Number(chunkCount) || 0;
+      for (let i = 0; i < count; i++) {
+        try {
+          const snap = await db.collection('msp_nuoto_manager').doc('history_' + i).get();
+          if (snap.exists && Array.isArray(snap.data()?.items)) {
+            allHistory.push(...snap.data().items);
+          }
+        } catch (e) {}
+      }
+      return allHistory;
+    }
+
     function startLiveListener() {
       if (typeof firebase === 'undefined') {
         document.getElementById('liveText').textContent = 'Errore di caricamento libreria Firebase.';
@@ -710,23 +724,15 @@
           if (!doc.exists || !doc.data()) return;
           const mainData = doc.data();
           const chunksCount = Number(mainData.historyChunksCount) || 0;
-
           if (chunksCount !== loadedChunks) {
             loadedChunks = chunksCount;
             cachedHistory = await loadAllHistoryEvents(db, chunksCount);
           }
-
           const liveEvents = Array.isArray(mainData.events) ? mainData.events : [];
           const mergedMap = new Map();
           liveEvents.forEach(ev => { if (ev && ev.id) mergedMap.set(ev.id, ev); });
           cachedHistory.forEach(ev => { if (ev && ev.id && !mergedMap.has(ev.id)) mergedMap.set(ev.id, ev); });
-
-          const mergedPayload = {
-            ...mainData,
-            events: Array.from(mergedMap.values())
-          };
-
-          renderLiveDashboard(mergedPayload);
+          renderLiveDashboard({ ...mainData, events: Array.from(mergedMap.values()) });
         },
         err => {
           console.error(err);
@@ -739,4 +745,5 @@
   </script>
 </body>
 </html>
+
 
