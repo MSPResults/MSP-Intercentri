@@ -699,10 +699,11 @@
       const evMap = new Map();
       rawItems.forEach((item, idx) => {
         if (!item || !item.race) return;
-      let evTitle = String(item.eventName || 'Manifestazione Storica').replace(/_/g, ' ').trim();
-if (evTitle.toLowerCase().includes('testo_bruttino_da_cambiare')) {
+   let evTitle = String(item.eventName || 'Manifestazione Storica').replace(/_/g, ' ').trim();
+if (evTitle.toLowerCase().includes('10 trofeo tivoli')) {
   evTitle = 'X Intercentri MSP';
 }
+
         const evDate = String(item.date || '').trim();
         const evKey = 'hist_' + evTitle + '_' + evDate;
 
