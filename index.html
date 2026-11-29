@@ -752,7 +752,7 @@
         startHtml += `</div>`;
       });
       document.getElementById('startListContainer').innerHTML = startHtml || '<p class="empty-msg">Start list non ancora pubblicata.</p>';
-
+updatePublicBoardData(ev);
       renderRecordsTab(events);
       applySearchFilter();
     }
