@@ -267,6 +267,69 @@
       display: none;
       z-index: 60;
     }
+        .btn-board-open {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 10px;
+      margin-left: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: #dc2626;
+      color: #fff;
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 2px 10px rgba(220, 38, 38, 0.45);
+    }
+    .board-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: #050505;
+      z-index: 999;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .board-overlay.open { display: flex; }
+    .board-close {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      background: #1e293b;
+      color: #fff;
+      border: 1px solid #475569;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      z-index: 1000;
+    }
+    .board-frame {
+      background: #111827;
+      padding: 14px;
+      border-radius: 12px;
+      border: 3px solid #334155;
+      max-width: 100%;
+    }
+    #publicLedCanvas {
+      display: block;
+      width: 960px;
+      max-width: 100%;
+      height: auto;
+      background: #050505;
+    }
+    .board-hint {
+      color: #94a3b8;
+      font-size: 0.78rem;
+      margin-top: 12px;
+      text-align: center;
+    }
+
   </style>
 </head>
 <body>
@@ -286,6 +349,8 @@
       <span class="pulse-dot"></span>
       <span id="liveText">Connessione diretta al cronometraggio...</span>
     </div>
+        <button type="button" class="btn-board-open" onclick="openPublicBoard()">📺 Tabellone Live</button>
+
   </header>
 
   <nav class="tabs">
@@ -343,6 +408,14 @@
   </div>
 
   <button type="button" id="scrollTopBtn" class="scroll-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="Torna in alto">↑</button>
+    <div id="boardOverlay" class="board-overlay">
+    <button type="button" class="board-close" onclick="closePublicBoard()">✕ Chiudi</button>
+    <div class="board-frame">
+      <canvas id="publicLedCanvas" width="960" height="160"></canvas>
+    </div>
+    <p class="board-hint">Ruota lo smartphone in orizzontale per la visualizzazione a schermo pieno · Aggiornamento automatico</p>
+  </div>
+
   <script>
     let latestPayload = null;
     let selectedEventId = null;
@@ -783,6 +856,125 @@ if (evTitle.toLowerCase().includes('10 trofeo tivoli')) {
           document.getElementById('liveText').textContent = 'Riconnessione in corso...';
         }
       );
+    }
+    let boardAnimId = null;
+    let boardScrollX = 192;
+    let boardState = { title: 'MSP NUOTO LIVE', rows: [] };
+
+    const bVCanvas = document.createElement('canvas');
+    bVCanvas.width = 192;
+    bVCanvas.height = 32;
+    const bCtx = bVCanvas.getContext('2d');
+    bCtx.imageSmoothingEnabled = false;
+
+    function openPublicBoard() {
+      document.getElementById('boardOverlay').classList.add('open');
+      if (!boardAnimId) drawPublicLedBoard(performance.now());
+    }
+
+    function closePublicBoard() {
+      document.getElementById('boardOverlay').classList.remove('open');
+      if (boardAnimId) {
+        cancelAnimationFrame(boardAnimId);
+        boardAnimId = null;
+      }
+    }
+
+    function updatePublicBoardData(ev) {
+      if (!ev) return;
+      const regs = Array.isArray(ev.registrations) ? ev.registrations : [];
+      const finished = regs.filter(r => r.status === 'OK' && typeof r.finalTimeSec === 'number' && r.finalTimeSec > 0);
+
+      if (finished.length > 0) {
+        const last = finished[finished.length - 1];
+        const sameGroup = finished
+          .filter(r => r.race === last.race && r.category === last.category)
+          .sort((a, b) => a.finalTimeSec - b.finalTimeSec);
+
+        const raceShort = formatRaceName(last.race).toUpperCase().replace('STILE LIBERO', 'STILE');
+        boardState = {
+          title: raceShort + ' — ' + String(last.category || '').toUpperCase(),
+          rows: sameGroup.map((r, i) => ({
+            pos: i + 1,
+            lane: r.laneNum || '-',
+            name: (r.surname || '').toUpperCase(),
+            time: r.finalTimeStr || r.finalTimeSec.toFixed(1)
+          }))
+        };
+      } else {
+        boardState = {
+          title: String(ev.name || 'MSP NUOTO LIVE').toUpperCase(),
+          rows: []
+        };
+      }
+    }
+
+    function drawPublicLedBoard(now) {
+      if (!document.getElementById('boardOverlay').classList.contains('open')) {
+        boardAnimId = null;
+        return;
+      }
+      const COLS = 192, ROWS = 32, SCALE = 5;
+      bCtx.fillStyle = '#000000';
+      bCtx.fillRect(0, 0, COLS, ROWS);
+
+      if (boardState.rows.length > 0) {
+        bCtx.fillStyle = '#1f0000';
+        bCtx.fillRect(0, 0, COLS, 10);
+        bCtx.font = 'bold 9px monospace';
+        bCtx.fillStyle = '#ff0000';
+        const textW = bCtx.measureText(boardState.title).width;
+        if (textW <= COLS - 4) {
+          bCtx.fillText(boardState.title, 3, 8);
+        } else {
+          bCtx.fillText(boardState.title, Math.round(boardScrollX), 8);
+          boardScrollX -= 0.45;
+          if (boardScrollX < -textW) boardScrollX = COLS;
+        }
+        bCtx.fillStyle = '#990000';
+        bCtx.fillRect(0, 10, COLS, 1);
+
+        const totalPages = Math.ceil(boardState.rows.length / 2);
+        const page = Math.floor(now / 2600) % totalPages;
+        const slice = boardState.rows.slice(page * 2, page * 2 + 2);
+        slice.forEach((r, idx) => {
+          const y = 20 + idx * 10;
+          bCtx.fillStyle = r.pos <= 3 ? '#ff0000' : '#cc0000';
+          bCtx.fillText(r.pos + '° C' + r.lane + ' ' + r.name.slice(0, 13), 4, y);
+          bCtx.fillStyle = '#ff0000';
+          bCtx.fillText(r.time, 146, y);
+        });
+      } else {
+        bCtx.font = 'bold 13px monospace';
+        bCtx.fillStyle = '#ff0000';
+        const l1 = 'MSP NUOTO LIVE';
+        const l2 = 'IN ATTESA GARE';
+        bCtx.fillText(l1, Math.floor((COLS - bCtx.measureText(l1).width) / 2), 13);
+        bCtx.fillText(l2, Math.floor((COLS - bCtx.measureText(l2).width) / 2), 29);
+      }
+
+      const disp = document.getElementById('publicLedCanvas');
+      const dCtx = disp.getContext('2d');
+      const imgData = bCtx.getImageData(0, 0, COLS, ROWS).data;
+      dCtx.fillStyle = '#050505';
+      dCtx.fillRect(0, 0, disp.width, disp.height);
+
+      for (let y = 0; y < ROWS; y++) {
+        for (let x = 0; x < COLS; x++) {
+          const i = (y * COLS + x) * 4;
+          const r = imgData[i];
+          if (r > 15) {
+            dCtx.fillStyle = 'rgb(' + r + ',0,0)';
+            dCtx.beginPath();
+            dCtx.arc(x * SCALE + SCALE / 2, y * SCALE + SCALE / 2, 1.85, 0, Math.PI * 2);
+            dCtx.fill();
+          } else {
+            dCtx.fillStyle = '#111622';
+            dCtx.fillRect(x * SCALE + 1.5, y * SCALE + 1.5, 2, 2);
+          }
+        }
+      }
+      boardAnimId = requestAnimationFrame(drawPublicLedBoard);
     }
 
     window.addEventListener('DOMContentLoaded', startLiveListener);
