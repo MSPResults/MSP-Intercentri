@@ -792,18 +792,38 @@ if (evTitle.toLowerCase().includes('10 trofeo tivoli')) {
             relays: []
           });
         }
+               const rawTimeStr = String(item.timeStr || '').trim();
+        const isValidTime = typeof item.timeSec === 'number' && item.timeSec > 0;
+        let histStatus = 'OK';
+        if (!isValidTime && rawTimeStr) {
+          histStatus = rawTimeStr.toUpperCase().includes('SQ') ? 'SQ' : 'ASSENTE';
+        }
+
+        let normCat = String(item.category || 'Assoluti').trim();
+        const compactCat = normCat.toLowerCase().replace(/[^a-z0-9]/g, '');
+        if (compactCat.includes('esoa') || compactCat.includes('esordientia')) normCat = 'Esordienti A';
+        else if (compactCat.includes('esob') || compactCat.includes('esordientib')) normCat = 'Esordienti B';
+        else if (compactCat.includes('esoc') || compactCat.includes('esordientic')) normCat = 'Esordienti C';
+        else if (compactCat.includes('ragazz')) normCat = 'Ragazzi';
+        else if (compactCat.includes('junior')) normCat = 'Junior';
+        else if (compactCat.includes('alliev')) normCat = 'Allievi';
+        else if (compactCat.includes('giovan')) normCat = 'Giovanissimi';
+        else if (compactCat.includes('pulcin')) normCat = 'Pulcini';
+        else if (compactCat.includes('assolut')) normCat = 'Assoluti';
+
         evMap.get(evKey).registrations.push({
           id: 'h_' + idx,
           surname: item.surname || '',
           name: item.name || '',
           year: item.year || '',
           club: item.club || '',
-          race: item.race || '',
-          category: item.category || 'Assoluti',
-          status: 'OK',
-          finalTimeSec: Number(item.timeSec) || 0,
-          finalTimeStr: item.timeStr || ''
+          race: String(item.race || '').trim().replace(/\s+/g, '_'),
+          category: normCat,
+          status: histStatus,
+          finalTimeSec: isValidTime ? item.timeSec : null,
+          finalTimeStr: isValidTime ? rawTimeStr : ''
         });
+
       });
 
       return Array.from(evMap.values()).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
@@ -816,7 +836,7 @@ if (evTitle.toLowerCase().includes('10 trofeo tivoli')) {
       }
       const firebaseConfig = {
         apiKey: "AIzaSyDlvC_JYpkkWEHNkg2Fuzv3wyy5aR9vMgg",
-        authDomain: "://firebaseapp.com",
+        authDomain: "://swimperformancehub.firebaseapp.com",
         projectId: "swimperformancehub",
         storageBucket: "swimperformancehub.firebasestorage.app",
         messagingSenderId: "530241483941",
